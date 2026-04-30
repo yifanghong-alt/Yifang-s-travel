@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>旅途足跡</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;400;600&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+:root{
+  --ink:#1a1410;--paper:#f5f0e8;--cream:#ede8d8;
+  --amber:#c8892a;--rust:#a04030;--muted:#8a7a6a;
+  --visited:#c8892a;--wish:#3d7a94;--wish-bg:#c8dde6;
+  --home:#a04030;--ocean:#d6e8f2;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--paper);color:var(--ink);font-family:'Noto Serif TC',serif;height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+
+/* HEADER */
+header{padding:.8rem 1.8rem;border-bottom:2px solid var(--amber);display:flex;align-items:center;gap:1.5rem;flex-shrink:0;}
+.logo{font-family:'Playfair Display',serif;font-size:1.7rem;font-weight:700;}
+.logo span{color:var(--amber);font-style:italic;}
+.sub{font-family:'Space Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;}
+.hstats{margin-left:auto;display:flex;gap:1.5rem;}
+.stat{text-align:right;}
+.sn{font-family:'Playfair Display',serif;font-size:1.4rem;color:var(--amber);}
+.sl{font-family:'Space Mono',monospace;font-size:.55rem;color:var(--muted);letter-spacing:.07em;text-transform:uppercase;}
+
+/* MAIN */
+main{display:grid;grid-template-columns:1fr 340px;flex:1;min-height:0;}
+
+/* MAP */
+#mwrap{position:relative;background:var(--ocean);overflow:hidden;}
+#msvg{width:100%;height:100%;display:block;}
+.sphere{fill:var(--ocean);}
+.grat{fill:none;stroke:rgba(61,122,148,.13);stroke-width:.4;}
+.land{fill:var(--cream);stroke:#fff;stroke-width:.3;}
+.country{fill:var(--cream);stroke:#fff;stroke-width:.4;transition:fill .2s;}
+.country.visited{fill:var(--visited);}
+.country.visited:hover{fill:var(--rust);cursor:pointer;}
+.country.wish{fill:var(--wish-bg);}
+.country.wish:hover{fill:var(--wish);cursor:pointer;}
+.country.home{fill:var(--home);}
+.borders{fill:none;stroke:rgba(255,255,255,.6);stroke-width:.35;pointer-events:none;}
+
+.cdot{fill:var(--ink);stroke:#fff;stroke-width:1.5;cursor:pointer;}
+.cdot:hover{fill:var(--rust);}
+.cdot.home-dot{fill:var(--rust);}
+.cdot.wish-dot{fill:none;stroke:var(--wish);stroke-width:2;cursor:pointer;}
+.cdot.wish-dot:hover{fill:var(--wish-bg);}
+.clabel{font-family:'Space Mono',monospace;fill:var(--ink);pointer-events:none;}
+
+/* MAP OVERLAY CONTROLS */
+.mctrl{position:absolute;bottom:1rem;right:1rem;display:flex;flex-direction:column;gap:.3rem;}
+.mbtn{width:32px;height:32px;background:var(--paper);border:1px solid var(--amber);color:var(--ink);font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;}
+.mbtn:hover{background:var(--amber);color:var(--paper);}
+.mleg{position:absolute;bottom:1rem;left:1rem;background:rgba(245,240,232,.93);border:1px solid var(--amber);padding:.6rem .85rem;font-family:'Space Mono',monospace;font-size:.6rem;color:var(--muted);}
+.lrow{display:flex;align-items:center;gap:.45rem;margin-bottom:.22rem;}
+.lsw{width:11px;height:11px;border-radius:2px;}
+.lsw.wish-swatch{background:none;border:2px solid var(--wish);width:10px;height:10px;border-radius:50%;}
+
+#mload{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--ocean);font-family:'Space Mono',monospace;font-size:.7rem;color:var(--muted);letter-spacing:.1em;gap:.5rem;}
+.spin{width:26px;height:26px;border:2px solid var(--amber);border-top-color:transparent;border-radius:50%;animation:sp .75s linear infinite;}
+@keyframes sp{to{transform:rotate(360deg);}}
+.merr{color:var(--rust);text-align:center;line-height:1.8;}
+
+#dpanel{display:none;position:absolute;left:.9rem;top:.9rem;background:rgba(245,240,232,.97);border:1px solid var(--amber);padding:.85rem 1rem;max-width:195px;box-shadow:3px 3px 0 rgba(26,20,16,.15);}
+#dpanel.vis{display:block;}
+.dp-name{font-family:'Playfair Display',serif;font-size:.95rem;font-weight:700;margin-bottom:.35rem;}
+.dp-meta{font-family:'Space Mono',monospace;font-size:.58rem;color:var(--muted);line-height:2;}
+.dp-close{position:absolute;top:.35rem;right:.45rem;background:none;border:none;color:var(--muted);cursor:pointer;font-size:.8rem;}
+
+/* SIDEBAR */
+#sb{overflow-y:auto;background:var(--paper);border-left:1px solid var(--amber);display:flex;flex-direction:column;}
+#sb::-webkit-scrollbar{width:3px;}
+#sb::-webkit-scrollbar-thumb{background:var(--amber);}
+.sbhead{padding:1rem 1.3rem;border-bottom:1px solid var(--amber);position:sticky;top:0;background:var(--paper);z-index:5;}
+.sbsec{padding:.55rem 1.3rem .3rem;background:var(--cream);border-bottom:1px solid var(--amber);font-family:'Space Mono',monospace;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;display:flex;align-items:center;gap:.5rem;}
+.sbsec.vsec{color:var(--amber);}
+.sbsec.wsec{color:var(--wish);}
+.sbsec-badge{font-size:.55rem;background:var(--amber);color:var(--paper);padding:.1rem .35rem;border-radius:2px;}
+.sbsec-badge.w{background:var(--wish);}
+
+.ccard{border-bottom:1px solid var(--cream);}
+.chead{padding:.8rem 1.3rem;display:flex;align-items:center;gap:.65rem;cursor:pointer;transition:background .15s;}
+.chead:hover{background:var(--cream);}
+.cflag{font-size:1.2rem;}
+.cname{font-family:'Playfair Display',serif;font-size:.9rem;font-weight:700;}
+.ccnt{margin-left:auto;font-family:'Space Mono',monospace;font-size:.58rem;color:var(--muted);background:var(--cream);padding:.12rem .4rem;border:1px solid var(--amber);}
+.ccnt.w{border-color:var(--wish);}
+.carr{font-size:.6rem;color:var(--amber);margin-left:.25rem;transition:transform .18s;display:inline-block;}
+.carr.w{color:var(--wish);}
+.carr.open{transform:rotate(180deg);}
+.clist{display:none;padding:0 1.3rem .7rem;}
+.clist.open{display:block;}
+.citem{background:var(--cream);border-left:3px solid var(--amber);margin-bottom:.45rem;padding:.6rem .7rem;cursor:pointer;transition:transform .15s;}
+.citem:hover{transform:translateX(3px);}
+.citem.witem{border-left-color:var(--wish);}
+.ci-name{font-weight:600;font-size:.82rem;margin-bottom:.2rem;}
+.ci-meta{font-family:'Space Mono',monospace;font-size:.58rem;color:var(--muted);display:flex;gap:.7rem;flex-wrap:wrap;}
+.ci-note{font-size:.67rem;color:var(--muted);margin-top:.2rem;font-style:italic;}
+.addrow{display:flex;align-items:center;justify-content:center;gap:.35rem;background:none;border:1px dashed var(--amber);color:var(--amber);font-family:'Space Mono',monospace;font-size:.58rem;padding:.4rem;cursor:pointer;width:100%;letter-spacing:.07em;transition:all .15s;margin-top:.25rem;}
+.addrow:hover{background:var(--amber);color:var(--paper);}
+.addrow.w{border-color:var(--wish);color:var(--wish);}
+.addrow.w:hover{background:var(--wish);color:var(--paper);}
+.go-visited-btn{font-family:'Space Mono',monospace;font-size:.55rem;color:var(--wish);border:1px solid var(--wish);background:none;padding:.15rem .45rem;cursor:pointer;margin-top:.35rem;transition:all .15s;display:block;}
+.go-visited-btn:hover{background:var(--wish);color:#fff;}
+
+/* FAB */
+.fab{position:fixed;bottom:1.3rem;right:1.3rem;background:var(--amber);color:var(--paper);border:none;width:44px;height:44px;font-size:1.3rem;cursor:pointer;box-shadow:3px 3px 0 var(--ink);z-index:100;transition:all .15s;}
+.fab:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--ink);}
+
+/* TOOLTIP */
+#tt{display:none;position:fixed;background:var(--ink);color:var(--paper);padding:.45rem .75rem;font-family:'Space Mono',monospace;font-size:.6rem;z-index:300;pointer-events:none;border:1px solid var(--amber);line-height:1.7;max-width:190px;}
+
+/* MODAL */
+.ov{display:none;position:fixed;inset:0;background:rgba(26,20,16,.55);z-index:200;align-items:center;justify-content:center;}
+.ov.open{display:flex;}
+.modal{background:var(--paper);border:2px solid var(--amber);padding:1.6rem;width:90%;max-width:420px;box-shadow:6px 6px 0 var(--ink);max-height:90vh;overflow-y:auto;}
+.mt{font-family:'Playfair Display',serif;font-size:1.15rem;margin-bottom:1.2rem;padding-bottom:.65rem;border-bottom:1px solid var(--amber);}
+.fg{margin-bottom:.9rem;}
+.fl{display:block;font-family:'Space Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.09em;text-transform:uppercase;margin-bottom:.32rem;}
+.fi,.fs,.fta{width:100%;padding:.52rem .7rem;border:1px solid var(--amber);background:var(--cream);color:var(--ink);font-family:'Noto Serif TC',serif;font-size:.82rem;outline:none;}
+.fi:focus,.fs:focus,.fta:focus{border-color:var(--rust);background:var(--paper);}
+.fta{min-height:68px;resize:vertical;}
+.fr{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;}
+.mact{display:flex;gap:.65rem;margin-top:1.2rem;justify-content:flex-end;}
+.bp{background:var(--amber);color:var(--paper);border:none;padding:.52rem 1.2rem;font-family:'Space Mono',monospace;font-size:.62rem;letter-spacing:.07em;cursor:pointer;text-transform:uppercase;}
+.bp:hover{background:var(--rust);}
+.bs{background:none;color:var(--muted);border:1px solid var(--muted);padding:.52rem 1.2rem;font-family:'Space Mono',monospace;font-size:.62rem;cursor:pointer;text-transform:uppercase;}
+.bs:hover{color:var(--rust);border-color:var(--rust);}
+.bd{background:none;color:var(--rust);border:1px solid var(--rust);padding:.38rem .65rem;font-family:'Space Mono',monospace;font-size:.57rem;cursor:pointer;margin-right:auto;}
+.bd:hover{background:var(--rust);color:#fff;}
+
+/* TYPE TOGGLE */
+.type-toggle{display:flex;margin-bottom:1rem;border:1px solid var(--amber);overflow:hidden;}
+.tt-btn{flex:1;padding:.5rem;font-family:'Space Mono',monospace;font-size:.62rem;letter-spacing:.07em;border:none;background:none;cursor:pointer;color:var(--muted);text-transform:uppercase;transition:all .15s;}
+.tt-btn.active{background:var(--amber);color:var(--paper);}
+.tt-btn.wish-active{background:var(--wish);color:#fff;}
+
+/* wish border override */
+.modal.wish-modal{border-color:var(--wish);}
+.wish-modal .mt{border-bottom-color:var(--wish);}
+.wish-modal .bp{background:var(--wish);}
+.wish-modal .tt-btn.wish-active{background:var(--wish);}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">旅 途 <span>足跡</span></div>
+    <div class="sub">My Travel Journal · Since 2018</div>
+  </div>
+  <div class="hstats">
+    <div class="stat"><div class="sn" id="s-ctry">0</div><div class="sl">已造訪國家</div></div>
+    <div class="stat"><div class="sn" id="s-city">0</div><div class="sl">城市</div></div>
+    <div class="stat"><div class="sn" id="s-wish">0</div><div class="sl">想去清單</div></div>
+    <div class="stat"><div class="sn" id="s-budget">0</div><div class="sl">總花費 NTD</div></div>
+  </div>
+</header>
+
+<main>
+  <div id="mwrap">
+    <div id="mload"><div class="spin"></div><span>載入地圖中...</span></div>
+    <svg id="msvg"></svg>
+    <div class="mctrl">
+      <button class="mbtn" id="z+">＋</button>
+      <button class="mbtn" id="z-">－</button>
+      <button class="mbtn" id="z0">⊙</button>
+    </div>
+    <div class="mleg">
+      <div class="lrow"><div class="lsw" style="background:var(--visited)"></div>已造訪</div>
+      <div class="lrow"><div class="lsw" style="background:var(--wish-bg);border:1px solid var(--wish)"></div>想去</div>
+      <div class="lrow"><div class="lsw" style="background:var(--home)"></div>台灣（家）</div>
+      <div class="lrow"><div class="lsw" style="background:none;border:1.5px solid var(--wish);border-radius:50%;width:10px;height:10px"></div>想去城市</div>
+    </div>
+    <div id="dpanel">
+      <button class="dp-close" onclick="closeDP()">✕</button>
+      <div class="dp-name" id="dpn"></div>
+      <div class="dp-meta" id="dpm"></div>
+    </div>
+  </div>
+
+  <aside id="sb">
+    <div class="sbhead">
+      <div style="font-family:'Playfair Display',serif;font-size:1rem">旅遊記錄</div>
+      <div style="font-family:'Space Mono',monospace;font-size:.57rem;color:var(--muted);margin-top:.2rem">點擊城市查看 · 長按編輯</div>
+    </div>
+    <div class="sbsec vsec">✈ 已造訪 <span class="sbsec-badge" id="sec-v-cnt">0</span></div>
+    <div id="v-list"></div>
+    <div class="sbsec wsec">✦ 想去清單 <span class="sbsec-badge w" id="sec-w-cnt">0</span></div>
+    <div id="w-list"></div>
+    <div style="height:60px"></div>
+  </aside>
+</main>
+
+<button class="fab" onclick="openAdd()">＋</button>
+<div id="tt"></div>
+
+<!-- ADD MODAL -->
+<div class="ov" id="ov-add">
+  <div class="modal" id="modal-add">
+    <div class="mt" id="add-title">✈ 新增旅遊記錄</div>
+    <div class="type-toggle">
+      <button class="tt-btn active" id="btn-type-v" onclick="setAddType('v')">已造訪</button>
+      <button class="tt-btn" id="btn-type-w" onclick="setAddType('w')">想去清單</button>
+    </div>
+    <div class="fg"><label class="fl">選擇已有國家</label><select class="fs" id="i-ctry"></select></div>
+    <div class="fg">
+      <label class="fl">或新增國家</label>
+      <div class="fr"><input class="fi" id="i-newc" placeholder="國家名稱 例：韓國"><input class="fi" id="i-flag" placeholder="旗幟 🇰🇷" maxlength="4"></div>
+    </div>
+    <div class="fg"><label class="fl">城市名稱</label><input class="fi" id="i-city" placeholder="例：首爾"></div>
+    <div id="v-only-fields">
+      <div class="fr">
+        <div class="fg"><label class="fl">出發日期</label><input type="date" class="fi" id="i-df"></div>
+        <div class="fg"><label class="fl">回程日期</label><input type="date" class="fi" id="i-dt"></div>
+      </div>
+      <div class="fg"><label class="fl">花費（NTD）</label><input type="number" class="fi" id="i-cost" placeholder="例：28000"></div>
+    </div>
+    <div class="fg"><label class="fl" id="note-lbl">備註 / 心得</label><textarea class="fta" id="i-note" placeholder="旅途中的美好回憶..."></textarea></div>
+    <div class="mact">
+      <button class="bs" onclick="closeOv('add')">取消</button>
+      <button class="bp" id="add-save-btn" onclick="saveAdd()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT VISITED MODAL -->
+<div class="ov" id="ov-ev">
+  <div class="modal">
+    <div class="mt">✏ 編輯已造訪</div>
+    <div class="fg"><label class="fl">城市名稱</label><input class="fi" id="ev-city"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">出發日期</label><input type="date" class="fi" id="ev-df"></div>
+      <div class="fg"><label class="fl">回程日期</label><input type="date" class="fi" id="ev-dt"></div>
+    </div>
+    <div class="fg"><label class="fl">花費（NTD）</label><input type="number" class="fi" id="ev-cost"></div>
+    <div class="fg"><label class="fl">備註</label><textarea class="fta" id="ev-note"></textarea></div>
+    <div class="mact"><button class="bd" onclick="delV()">刪除</button><button class="bs" onclick="closeOv('ev')">取消</button><button class="bp" onclick="saveV()">更新</button></div>
+  </div>
+</div>
+
+<!-- EDIT WISHLIST MODAL -->
+<div class="ov" id="ov-ew">
+  <div class="modal wish-modal">
+    <div class="mt" style="border-bottom-color:var(--wish)">✦ 編輯想去清單</div>
+    <div class="fg"><label class="fl">城市名稱</label><input class="fi" id="ew-city"></div>
+    <div class="fg"><label class="fl">備註 / 期待</label><textarea class="fta" id="ew-note"></textarea></div>
+    <div class="mact"><button class="bd" onclick="delW()">刪除</button><button class="bs" onclick="closeOv('ew')">取消</button><button class="bp" style="background:var(--wish)" onclick="markVisited()">✓ 已造訪！</button><button class="bp" onclick="saveW()">更新</button></div>
+  </div>
+</div>
+
+<script>
+// ── DATA ─────────────────────────────────────────
+const COUNTRY_ISO={
+  china:'156',taiwan:'158',hongkong:'344',japan:'392',
+  southkorea:'410',vietnam:'704',thailand:'764',
+  singapore:'702',indonesia:'360',malaysia:'458',
+  philippines:'608',india:'356',myanmar:'104',
+  cambodia:'116',laos:'418',mongolia:'496',nepal:'524',
+  unitedstates:'840',canada:'124',uk:'826',france:'250',
+  germany:'276',italy:'380',spain:'724',australia:'36',
+  brazil:'76',southafrica:'710',egypt:'818',turkey:'792',
+  uae:'784',saudiarabia:'682',iran:'364',russia:'643',
+  newzealand:'554',argentina:'32',peru:'604',chile:'152',
+  portugal:'620',greece:'300',czechia:'203',poland:'616',
+  hungary:'348',romania:'642',ukraine:'804',switzerland:'756',
+  austria:'40',netherlands:'528',belgium:'56',sweden:'752',
+  norway:'578',denmark:'208',finland:'246',ireland:'372',
+  ethiopia:'231',kenya:'404',nigeria:'566',ghana:'288',
+  senegal:'686',morocco:'504',tunisia:'788',algeria:'12',
+  tanzania:'834',uganda:'800',mozambique:'508',zambia:'894',
+  zimbabwe:'716',botswana:'72',namibia:'516',angola:'24',
+  cameroon:'120',ivorycoast:'384',mali:'466',niger:'562',
+  chad:'148',sudan:'729',drc:'180',bangladesh:'50',
+  srilanka:'144',pakistan:'586',afghanistan:'4',iraq:'368',
+  syria:'760',israel:'376',jordan:'400',lebanon:'422',
+  oman:'512',yemen:'887',kuwait:'414',qatar:'634',
+  bahrain:'48',cyprus:'196',georgia:'268',armenia:'51',
+  azerbaijan:'31',uzbekistan:'860',kazakhstan:'398',
+  kyrgyzstan:'417',tajikistan:'762',turkmenistan:'795',
+  bolivia:'68',colombia:'170',venezuela:'862',ecuador:'218',
+  paraguay:'600',uruguay:'858',guyana:'328',suriname:'740',
+  mexico:'484',cuba:'192',jamaica:'388',haiti:'332',
+  costarica:'188',panama:'591',guatemala:'320',honduras:'340',
+  nicaragua:'558',elsalvador:'222',dominicanrepublic:'214',
+  northkorea:'408',taiwan:'158',
+};
+const isoRev={};
+Object.entries(COUNTRY_ISO).forEach(([k,v])=>isoRev[v]=k);
+
+const CITY_GEO={
+  '東京':[139.69,35.69],'富士山/河口湖':[138.76,35.51],
+  '京都':[135.77,35.01],'大阪':[135.50,34.69],
+  '札幌':[141.35,43.06],'沖繩':[127.68,26.21],'福岡':[130.40,33.59],
+  '哈爾濱/雪鄉':[126.53,45.75],'長白山':[128.10,42.05],
+  '上海':[121.47,31.23],'廈門':[118.09,24.48],
+  '大理':[100.18,25.60],'烏魯木齊/特克斯':[87.62,43.79],
+  '南京':[118.80,32.07],'重慶':[106.55,29.56],'長沙':[112.97,28.20],
+  '北京':[116.40,39.91],'成都':[104.07,30.57],'杭州':[120.15,30.26],
+  '香港':[114.17,22.32],'澳門':[113.55,22.19],
+  '胡志明市':[106.66,10.82],'河內':[105.85,21.03],
+  '峴港':[108.22,16.06],'會安':[108.33,15.88],'下龍灣':[107.08,20.91],
+  '曼谷':[100.52,13.75],'清萊':[99.83,19.91],'清邁':[98.98,18.79],
+  '普吉島':[98.39,7.88],'蘇美島':[100.06,9.53],
+  '台北':[121.56,25.04],'高雄':[120.30,22.62],'台南':[120.21,22.99],
+  '花蓮':[121.61,23.97],'墾丁':[120.80,21.94],
+  '首爾':[126.97,37.56],'釜山':[129.07,35.18],'濟州':[126.53,33.50],
+  '新加坡':[103.82,1.35],'吉隆坡':[101.69,3.14],'峇里島':[115.19,-8.41],
+  '雅加達':[106.83,-6.21],'峇厘島':[115.22,-8.67],
+  '馬尼拉':[120.98,14.60],'仰光':[96.16,16.87],
+  '金邊':[104.92,11.56],'暹粒':[103.86,13.36],
+  '孟買':[72.88,19.08],'德里':[77.21,28.61],'加爾各答':[88.36,22.57],
+  '卡特曼都':[85.31,27.71],'烏蘭巴托':[106.92,47.92],
+  '倫敦':[-0.12,51.51],'巴黎':[2.35,48.86],
+  '羅馬':[12.49,41.89],'巴塞隆納':[2.17,41.38],
+  '柏林':[13.40,52.52],'阿姆斯特丹':[4.89,52.37],
+  '布拉格':[14.42,50.08],'布達佩斯':[19.04,47.50],
+  '維也納':[16.37,48.21],'蘇黎世':[8.54,47.38],
+  '雅典':[23.73,37.98],'伊斯坦堡':[28.98,41.01],
+  '開羅':[31.24,30.04],'杜拜':[55.30,25.20],
+  '紐約':[-74.00,40.71],'洛杉磯':[-118.24,34.05],
+  '舊金山':[-122.42,37.77],'拉斯維加斯':[-115.14,36.17],
+  '多倫多':[-79.38,43.65],'溫哥華':[-123.12,49.28],
+  '雪梨':[151.21,-33.87],'墨爾本':[144.96,-37.81],
+};
+
+let DB={
+  countries:[
+    {id:'japan',name:'日本',flag:'🇯🇵',cities:[
+      {id:'jp1',name:'東京',dateFrom:'2019-03-15',dateTo:'2019-03-20',cost:42000,notes:'新宿、渋谷、淺草寺，春天的東京真美！'},
+      {id:'jp2',name:'富士山/河口湖',dateFrom:'2019-03-20',dateTo:'2019-03-22',cost:8000,notes:'第一次看到富士山，感動到說不出話'},
+      {id:'jp3',name:'京都',dateFrom:'2021-10-08',dateTo:'2021-10-12',cost:18000,notes:'嵐山、金閣寺、伏見稻荷，秋楓季節'},
+      {id:'jp4',name:'大阪',dateFrom:'2021-10-12',dateTo:'2021-10-15',cost:15000,notes:'道頓堀、章魚燒、環球影城'},
+    ]},
+    {id:'china',name:'中國',flag:'🇨🇳',cities:[
+      {id:'cn1',name:'哈爾濱/雪鄉',dateFrom:'2018-01-20',dateTo:'2018-01-26',cost:35000,notes:'零下三十幾度！冰雪大世界超壯觀'},
+      {id:'cn2',name:'長白山',dateFrom:'2018-01-26',dateTo:'2018-01-28',cost:12000,notes:'天池雪景，此生必看'},
+      {id:'cn3',name:'上海',dateFrom:'2019-06-10',dateTo:'2019-06-14',cost:20000,notes:'外灘夜景、弄堂咖啡館'},
+      {id:'cn4',name:'廈門',dateFrom:'2019-06-14',dateTo:'2019-06-17',cost:15000,notes:'鼓浪嶼、海邊漫步'},
+      {id:'cn5',name:'大理',dateFrom:'2020-09-05',dateTo:'2020-09-10',cost:18000,notes:'洱海日出、古城漫遊'},
+      {id:'cn6',name:'烏魯木齊/特克斯',dateFrom:'2022-08-10',dateTo:'2022-08-18',cost:40000,notes:'大西北絕景，草原和天山'},
+      {id:'cn7',name:'南京',dateFrom:'2023-04-02',dateTo:'2023-04-05',cost:12000,notes:'中山陵、秦淮河夜遊'},
+      {id:'cn8',name:'重慶',dateFrom:'2023-10-01',dateTo:'2023-10-05',cost:22000,notes:'洪崖洞、火鍋一定要吃'},
+      {id:'cn9',name:'長沙',dateFrom:'2023-10-05',dateTo:'2023-10-08',cost:10000,notes:'文和友、臭豆腐、茶顏悅色'},
+    ]},
+    {id:'hongkong',name:'香港',flag:'🇭🇰',cities:[
+      {id:'hk1',name:'香港',dateFrom:'2018-12-26',dateTo:'2018-12-30',cost:25000,notes:'維多利亞港夜景、廟街夜市'},
+    ]},
+    {id:'vietnam',name:'越南',flag:'🇻🇳',cities:[
+      {id:'vn1',name:'胡志明市',dateFrom:'2020-01-15',dateTo:'2020-01-20',cost:20000,notes:'統一宮、越南咖啡、pho超好喝'},
+      {id:'vn2',name:'河內',dateFrom:'2020-01-20',dateTo:'2020-01-24',cost:15000,notes:'還劍湖、36古街、蛋咖啡'},
+    ]},
+    {id:'thailand',name:'泰國',flag:'🇹🇭',cities:[
+      {id:'th1',name:'曼谷',dateFrom:'2022-03-18',dateTo:'2022-03-24',cost:28000,notes:'臥佛寺、考山路、泰式按摩'},
+      {id:'th2',name:'清萊',dateFrom:'2022-03-24',dateTo:'2022-03-27',cost:12000,notes:'白廟、藍廟、金三角'},
+    ]},
+    {id:'taiwan',name:'台灣（家）',flag:'🇹🇼',cities:[
+      {id:'tw1',name:'台北',dateFrom:'',dateTo:'',cost:0,notes:'我的家 🏠'},
+    ]},
+  ],
+  wishlist:[
+    {id:'southkorea',name:'韓國',flag:'🇰🇷',cities:[
+      {id:'wkr1',name:'首爾',notes:'春天漢江、南山塔、弘大'},
+      {id:'wkr2',name:'釜山',notes:'海雲台海灘、甘川文化村'},
+    ]},
+    {id:'mongolia',name:'蒙古',flag:'🇲🇳',cities:[
+      {id:'wmn1',name:'烏蘭巴托',notes:'戈壁沙漠、蒙古包體驗'},
+    ]},
+  ]
+};
+
+function loadDB(){const s=localStorage.getItem('trvl3');if(s)try{DB=JSON.parse(s);}catch(e){}}
+function saveDB(){localStorage.setItem('trvl3',JSON.stringify(DB));}
+
+// ── MAP ──────────────────────────────────────────
+let svg,gMap,gCities,proj,path,zb;
+
+async function fetchWorld(){
+  const urls=[
+    'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
+    'https://unpkg.com/world-atlas@2/countries-110m.json',
+  ];
+  for(const url of urls){
+    try{const r=await fetch(url);if(r.ok)return await r.json();}catch(e){}
+  }
+  return null;
+}
+
+async function initMap(){
+  const wrap=document.getElementById('mwrap');
+  const W=wrap.clientWidth||wrap.offsetWidth||900;
+  const H=wrap.clientHeight||wrap.offsetHeight||500;
+
+  svg=d3.select('#msvg').attr('viewBox',`0 0 ${W} ${H}`);
+  proj=d3.geoNaturalEarth1().scale(W/6.1).translate([W/2,H/2]);
+  path=d3.geoPath(proj);
+
+  svg.append('path').datum({type:'Sphere'}).attr('class','sphere').attr('d',path);
+  const grat=d3.geoGraticule10();
+  svg.append('path').datum(grat).attr('class','grat').attr('d',path);
+
+  gMap=svg.append('g');
+  gCities=svg.append('g');
+
+  zb=d3.zoom().scaleExtent([.5,20]).on('zoom',e=>{
+    gMap.attr('transform',e.transform);
+    gCities.attr('transform',e.transform);
+    const k=Math.sqrt(e.transform.k);
+    gCities.selectAll('.cdot').attr('r',d=>(d.h?5:4)/k);
+    gCities.selectAll('.clabel').attr('font-size',9/k);
+  });
+  svg.call(zb).on('dblclick.zoom',null);
+
+  const world=await fetchWorld();
+  if(!world){
+    document.getElementById('mload').innerHTML='<div class="merr">⚠ 地圖資料載入失敗<br><small style="font-size:.65rem">側邊欄功能仍可正常使用</small></div>';
+    return;
+  }
+
+  const features=topojson.feature(world,world.objects.countries).features;
+  const borders=topojson.mesh(world,world.objects.countries,(a,b)=>a!==b);
+
+  gMap.selectAll('path.country')
+    .data(features).join('path')
+    .attr('class',f=>getCls(String(f.id)))
+    .attr('d',path)
+    .on('click',(e,f)=>{
+      const cid=isoRev[String(f.id)];if(!cid)return;
+      const el=document.getElementById('card-v-'+cid)||document.getElementById('card-w-'+cid);
+      if(el)el.scrollIntoView({behavior:'smooth',block:'nearest'});
+    })
+    .on('mouseenter',(e,f)=>{
+      const cid=isoRev[String(f.id)];if(!cid)return;
+      const c=DB.countries.find(x=>x.id===cid)||DB.wishlist.find(x=>x.id===cid);
+      if(c)showTT(e,`${c.flag} ${c.name}`);
+    })
+    .on('mousemove',e=>moveTT(e))
+    .on('mouseleave',hideTT);
+
+  gMap.append('path').datum(borders).attr('class','borders').attr('d',path);
+
+  document.getElementById('mload').style.display='none';
+
+  // zoom to Asia
+  const [cx,cy]=proj([108,28]);
+  svg.call(zb.transform,d3.zoomIdentity.translate(W/2,H/2).scale(3).translate(-cx,-cy));
+
+  renderCities();
+}
+
+function getCls(iso){
+  const cid=isoRev[iso];
+  if(!cid)return 'country';
+  if(cid==='taiwan')return 'country home';
+  if(DB.countries.find(c=>c.id===cid))return 'country visited';
+  if(DB.wishlist.find(c=>c.id===cid))return 'country wish';
+  return 'country';
+}
+
+function refreshCountryCls(){
+  if(!gMap)return;
+  gMap.selectAll('path.country').attr('class',f=>getCls(String(f.id)));
+}
+
+function renderCities(){
+  if(!gCities)return;
+  gCities.selectAll('*').remove();
+  const all=[
+    ...DB.countries.map(c=>c.cities.map(city=>({city,country:c,w:false}))).flat(),
+    ...DB.wishlist.map(c=>c.cities.map(city=>({city,country:c,w:true}))).flat(),
+  ];
+  all.forEach(({city,country,w})=>{
+    const coords=CITY_GEO[city.name];if(!coords)return;
+    const [x,y]=proj(coords);
+    const isHome=country.id==='taiwan';
+    const g2=gCities.append('g');
+    const cls=isHome?'cdot home-dot':w?'cdot wish-dot':'cdot';
+    g2.append('circle').attr('class',cls).attr('cx',x).attr('cy',y).attr('r',isHome?5:4)
+      .datum({h:isHome})
+      .on('click',e=>{e.stopPropagation();showDP(city,country,w);})
+      .on('mouseenter',e=>showTT(e,`<strong>${country.flag} ${city.name}</strong>${w?'<br>✦ 想去':''}${city.dateFrom?'<br>📅 '+fd(city.dateFrom):''}${city.cost>0?'<br>💰 '+fc(city.cost):''}${city.notes?'<br><em>'+city.notes.slice(0,30)+'</em>':''}`))
+      .on('mousemove',e=>moveTT(e)).on('mouseleave',hideTT);
+    g2.append('text').attr('class','clabel').attr('x',x+6).attr('y',y+3)
+      .attr('font-size',9)
+      .attr('fill',w?'var(--wish)':'var(--ink)')
+      .text(city.name.length>4?city.name.slice(0,4)+'…':city.name);
+  });
+}
+
+document.getElementById('z+').onclick=()=>svg?.transition().call(zb.scaleBy,1.5);
+document.getElementById('z-').onclick=()=>svg?.transition().call(zb.scaleBy,.67);
+document.getElementById('z0').onclick=()=>{
+  if(!svg)return;
+  const wrap=document.getElementById('mwrap');
+  const W=wrap.clientWidth,H=wrap.clientHeight;
+  const [cx,cy]=proj([108,28]);
+  svg.transition().call(zb.transform,d3.zoomIdentity.translate(W/2,H/2).scale(3).translate(-cx,-cy));
+};
+
+// detail panel
+function showDP(city,country,w){
+  document.getElementById('dpn').textContent=`${country.flag} ${city.name}${w?' ✦':''}`;
+  let m='';
+  if(w)m+=`<span style="color:var(--wish)">✦ 想去清單</span><br>`;
+  if(city.dateFrom)m+=`📅 ${fd(city.dateFrom)}${city.dateTo?' ～ '+fd(city.dateTo):''}<br>`;
+  if(city.cost>0)m+=`💰 ${fc(city.cost)}<br>`;
+  if(city.notes)m+=`📝 ${city.notes}`;
+  document.getElementById('dpm').innerHTML=m||'（無備註）';
+  document.getElementById('dpanel').classList.add('vis');
+}
+function closeDP(){document.getElementById('dpanel').classList.remove('vis');}
+
+// tooltip
+const ttEl=document.getElementById('tt');
+function showTT(e,h){ttEl.innerHTML=h;ttEl.style.display='block';moveTT(e);}
+function moveTT(e){ttEl.style.left=(e.clientX+14)+'px';ttEl.style.top=(e.clientY-8)+'px';}
+function hideTT(){ttEl.style.display='none';}
+
+// ── SIDEBAR ──────────────────────────────────────
+function renderSidebar(){
+  renderSection('v-list',DB.countries,false);
+  renderSection('w-list',DB.wishlist,true);
+  document.getElementById('sec-v-cnt').textContent=DB.countries.filter(c=>c.id!=='taiwan').length;
+  document.getElementById('sec-w-cnt').textContent=DB.wishlist.length;
+}
+
+function renderSection(elId,list,isWish){
+  const el=document.getElementById(elId);el.innerHTML='';
+  list.forEach(c=>{
+    const card=document.createElement('div');
+    card.className='ccard';card.id=`card-${isWish?'w':'v'}-${c.id}`;
+    const head=document.createElement('div');head.className='chead';
+    head.innerHTML=`<span class="cflag">${c.flag}</span><span class="cname">${c.name}</span><span class="ccnt${isWish?' w':''}">${c.cities.length}</span><span class="carr${isWish?' w':''} open">▼</span>`;
+    head.onclick=()=>{const cl=document.getElementById(`cl-${isWish?'w':'v'}-${c.id}`);cl.classList.toggle('open');head.querySelector('.carr').classList.toggle('open');};
+    const cl=document.createElement('div');cl.className='clist open';cl.id=`cl-${isWish?'w':'v'}-${c.id}`;
+    c.cities.forEach(city=>{
+      const item=document.createElement('div');
+      item.className=`citem${isWish?' witem':''}`;
+      item.innerHTML=`<div class="ci-name">${city.name}</div>
+        <div class="ci-meta">${city.dateFrom?'<span>📅 '+fd(city.dateFrom)+'</span>':''}${city.cost>0?'<span>💰 '+fc(city.cost)+'</span>':''}</div>
+        ${city.notes?'<div class="ci-note">'+city.notes+'</div>':''}
+        ${isWish?'<button class="go-visited-btn" onclick="event.stopPropagation();markVisitedDirect(\''+c.id+'\',\''+city.id+'\')">✓ 標記為已造訪</button>':''}`;
+      item.onclick=()=>isWish?openEditW(c.id,city.id):openEditV(c.id,city.id);
+      cl.appendChild(item);
+    });
+    const btn=document.createElement('button');
+    btn.className=`addrow${isWish?' w':''}`;
+    btn.textContent='＋ 新增城市';
+    btn.onclick=e=>{e.stopPropagation();openAddFor(c.id,isWish);};
+    cl.appendChild(btn);
+    card.appendChild(head);card.appendChild(cl);el.appendChild(card);
+  });
+}
+
+function updateStats(){
+  document.getElementById('s-ctry').textContent=DB.countries.filter(c=>c.id!=='taiwan').length;
+  document.getElementById('s-city').textContent=DB.countries.reduce((s,c)=>s+(c.id==='taiwan'?0:c.cities.length),0);
+  document.getElementById('s-wish').textContent=DB.wishlist.reduce((s,c)=>s+c.cities.length,0);
+  const budget=DB.countries.reduce((s,c)=>s+c.cities.reduce((ss,ci)=>ss+(+ci.cost||0),0),0);
+  document.getElementById('s-budget').textContent=budget>=10000?(budget/10000).toFixed(1)+'萬':budget.toLocaleString();
+}
+
+function updateSel(){
+  const sel=document.getElementById('i-ctry');const v=sel.value;
+  sel.innerHTML='<option value="">— 選擇已有國家 —</option>';
+  const list=addType==='w'?DB.wishlist:DB.countries;
+  list.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.flag+' '+c.name;sel.appendChild(o);});
+  if(v)sel.value=v;
+}
+
+// ── ADD MODAL ────────────────────────────────────
+let addType='v';
+function openAdd(){addType='v';setAddType('v');openOv('add');}
+function openAddFor(cid,isWish){
+  addType=isWish?'w':'v';setAddType(addType);openOv('add');
+  setTimeout(()=>{document.getElementById('i-ctry').value=cid;},0);
+}
+
+function setAddType(t){
+  addType=t;
+  document.getElementById('btn-type-v').className='tt-btn'+(t==='v'?' active':'');
+  document.getElementById('btn-type-w').className='tt-btn'+(t==='w'?' wish-active':'');
+  document.getElementById('v-only-fields').style.display=t==='v'?'':'none';
+  document.getElementById('note-lbl').textContent=t==='w'?'備註 / 期待':'備註 / 心得';
+  document.getElementById('add-title').textContent=t==='w'?'✦ 新增想去清單':'✈ 新增旅遊記錄';
+  document.getElementById('modal-add').style.borderColor=t==='w'?'var(--wish)':'var(--amber)';
+  document.getElementById('add-save-btn').style.background=t==='w'?'var(--wish)':'var(--amber)';
+  updateSel();
+}
+
+function saveAdd(){
+  const cid=document.getElementById('i-ctry').value;
+  const nc=document.getElementById('i-newc').value.trim();
+  const nf=document.getElementById('i-flag').value.trim()||'🌍';
+  const cn=document.getElementById('i-city').value.trim();
+  if(!cn){alert('請輸入城市名稱');return;}
+  const list=addType==='w'?DB.wishlist:DB.countries;
+  let target=null;
+  if(cid)target=list.find(c=>c.id===cid);
+  else if(nc){const nid=nc.replace(/\s/g,'_')+'_'+Date.now();target={id:nid,name:nc,flag:nf,cities:[]};list.push(target);}
+  else{alert('請選擇或輸入國家');return;}
+  const newCity={id:'c'+Date.now(),name:cn,notes:document.getElementById('i-note').value.trim()};
+  if(addType==='v'){newCity.dateFrom=document.getElementById('i-df').value;newCity.dateTo=document.getElementById('i-dt').value;newCity.cost=+document.getElementById('i-cost').value||0;}
+  target.cities.push(newCity);
+  saveDB();renderAll();closeOv('add');
+  ['i-ctry','i-newc','i-flag','i-city','i-df','i-dt','i-cost','i-note'].forEach(id=>document.getElementById(id).value='');
+}
+
+// ── EDIT ─────────────────────────────────────────
+let eCid=null,eCityId=null,eIsW=false;
+
+function openEditV(cid,cityId){
+  const c=DB.countries.find(x=>x.id===cid),city=c.cities.find(x=>x.id===cityId);
+  eCid=cid;eCityId=cityId;eIsW=false;
+  document.getElementById('ev-city').value=city.name;
+  document.getElementById('ev-df').value=city.dateFrom||'';
+  document.getElementById('ev-dt').value=city.dateTo||'';
+  document.getElementById('ev-cost').value=city.cost||'';
+  document.getElementById('ev-note').value=city.notes||'';
+  openOv('ev');
+}
+function saveV(){
+  const c=DB.countries.find(x=>x.id===eCid),city=c.cities.find(x=>x.id===eCityId);
+  city.name=document.getElementById('ev-city').value.trim();
+  city.dateFrom=document.getElementById('ev-df').value;
+  city.dateTo=document.getElementById('ev-dt').value;
+  city.cost=+document.getElementById('ev-cost').value||0;
+  city.notes=document.getElementById('ev-note').value.trim();
+  saveDB();renderAll();closeOv('ev');
+}
+function delV(){
+  if(!confirm('確定刪除？'))return;
+  const c=DB.countries.find(x=>x.id===eCid);
+  c.cities=c.cities.filter(x=>x.id!==eCityId);
+  if(c.cities.length===0&&eCid!=='taiwan')DB.countries=DB.countries.filter(x=>x.id!==eCid);
+  saveDB();renderAll();closeOv('ev');
+}
+
+function openEditW(cid,cityId){
+  const c=DB.wishlist.find(x=>x.id===cid),city=c.cities.find(x=>x.id===cityId);
+  eCid=cid;eCityId=cityId;eIsW=true;
+  document.getElementById('ew-city').value=city.name;
+  document.getElementById('ew-note').value=city.notes||'';
+  openOv('ew');
+}
+function saveW(){
+  const c=DB.wishlist.find(x=>x.id===eCid),city=c.cities.find(x=>x.id===eCityId);
+  city.name=document.getElementById('ew-city').value.trim();
+  city.notes=document.getElementById('ew-note').value.trim();
+  saveDB();renderAll();closeOv('ew');
+}
+function delW(){
+  if(!confirm('確定刪除？'))return;
+  const c=DB.wishlist.find(x=>x.id===eCid);
+  c.cities=c.cities.filter(x=>x.id!==eCityId);
+  if(c.cities.length===0)DB.wishlist=DB.wishlist.filter(x=>x.id!==eCid);
+  saveDB();renderAll();closeOv('ew');
+}
+
+function markVisited(){
+  const wc=DB.wishlist.find(x=>x.id===eCid);
+  const wCity=wc.cities.find(x=>x.id===eCityId);
+  _moveToVisited(eCid,wc,wCity);
+  closeOv('ew');
+}
+function markVisitedDirect(cid,cityId){
+  const wc=DB.wishlist.find(x=>x.id===cid);
+  const wCity=wc.cities.find(x=>x.id===cityId);
+  _moveToVisited(cid,wc,wCity);
+}
+function _moveToVisited(cid,wc,wCity){
+  let vc=DB.countries.find(x=>x.id===cid);
+  if(!vc){vc={id:cid,name:wc.name,flag:wc.flag,cities:[]};DB.countries.push(vc);}
+  vc.cities.push({id:'v'+Date.now(),name:wCity.name,dateFrom:new Date().toISOString().split('T')[0],dateTo:'',cost:0,notes:wCity.notes});
+  wc.cities=wc.cities.filter(x=>x.id!==wCity.id);
+  if(wc.cities.length===0)DB.wishlist=DB.wishlist.filter(x=>x.id!==cid);
+  saveDB();renderAll();
+}
+
+// ── MODAL HELPERS ─────────────────────────────────
+function openOv(n){document.getElementById('ov-'+n).classList.add('open');}
+function closeOv(n){document.getElementById('ov-'+n).classList.remove('open');}
+document.querySelectorAll('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open');}));
+
+// ── HELPERS ───────────────────────────────────────
+function fd(d){if(!d)return'';const[y,m,dy]=d.split('-');return`${y}/${m}/${dy}`;}
+function fc(c){return'NT$'+Number(c).toLocaleString();}
+
+// ── RENDER ALL ────────────────────────────────────
+function renderAll(){
+  renderSidebar();
+  renderCities();
+  refreshCountryCls();
+  updateStats();
+  updateSel();
+}
+
+// ── INIT ──────────────────────────────────────────
+loadDB();
+renderSidebar();
+updateStats();
+updateSel();
+
+// Wait for layout to stabilize before init map
+function tryInit(){
+  const wrap=document.getElementById('mwrap');
+  if(wrap.clientWidth>0){initMap();}
+  else{setTimeout(tryInit,50);}
+}
+if(document.readyState==='complete'){tryInit();}
+else{window.addEventListener('load',tryInit);}
+</script>
+</body>
+</html>
